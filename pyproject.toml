@@ -1,0 +1,44 @@
+[project]
+name = "askops"
+version = "0.0.1"
+description = "Text-to-SQL ops agent over synthetic subscription-billing data, with a SQL guard and measured evals."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/askops"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/W pycodestyle, F pyflakes, I import order, B bugbear, UP pyupgrade,
+# SIM simplify, S bandit (security), N naming
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "S", "N"]
+
+[tool.ruff.lint.per-file-ignores]
+# assert is how pytest checks things
+"tests/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
