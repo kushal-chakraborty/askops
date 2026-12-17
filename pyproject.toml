@@ -5,7 +5,10 @@ description = "Text-to-SQL ops agent over synthetic subscription-billing data, w
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "psycopg[binary]>=3.2",
+    "python-dotenv>=1.0",
+]
 
 [dependency-groups]
 dev = [
@@ -33,6 +36,8 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "S", "N"]
 [tool.ruff.lint.per-file-ignores]
 # assert is how pytest checks things
 "tests/**" = ["S101"]
+# hand-written seed SQL with full UUIDs; wrapping it would hurt readability
+"tests/test_views_db.py" = ["S101", "E501"]
 
 [tool.mypy]
 python_version = "3.12"
