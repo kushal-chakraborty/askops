@@ -17,6 +17,9 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 import askops.settings  # noqa: F401  (loads a local .env, if there is one)
 from askops.db.migrate import migrate
+from askops.db.setup import create_readonly_roles
+
+TEST_READER = ("askops_test_reader", "askops_test_reader")  # throwaway local/CI role
 
 
 def _admin_url() -> str:
@@ -49,5 +52,20 @@ def empty_db() -> Iterator[str]:
 @pytest.fixture
 def migrated_db(empty_db: str) -> str:
     """A new database with every migration applied."""
+    create_readonly_roles(_admin_url())  # roles are server-wide; the grants need the group
     migrate(empty_db)
     return empty_db
+
+
+@pytest.fixture
+def reader_url(migrated_db: str) -> str:
+    """The migrated database, as the read-only role the model's queries use."""
+    user, password = TEST_READER
+    params = conninfo_to_dict(_admin_url())
+    create_readonly_roles(
+        _admin_url(),
+        make_conninfo(**{**params, "user": user, "password": password}),  # type: ignore[arg-type]
+    )
+    params = conninfo_to_dict(migrated_db)
+    params.update(user=user, password=password)
+    return make_conninfo(**params)  # type: ignore[arg-type]
