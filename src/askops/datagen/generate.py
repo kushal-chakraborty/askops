@@ -13,9 +13,11 @@ import hashlib
 import json
 import random
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from zoneinfo import ZoneInfo
 
 Row = tuple[object, ...]
@@ -72,6 +74,8 @@ class Dataset:
     config: Config
     anchor: datetime
     tables: dict[str, list[Row]]
+    facts: dict[str, Any] = field(default_factory=dict)
+    """What was planted where (JSON-ready): the evals read this instead of guessing."""
 
     def counts(self) -> dict[str, int]:
         return {name: len(rows) for name, rows in self.tables.items()}
@@ -97,7 +101,11 @@ def generate(config: Config = Config(), anchor: datetime | None = None) -> Datas
         anchor = default_anchor()
     if anchor.tzinfo is None:
         raise ValueError("anchor must be timezone-aware")
-    return _Builder(config, anchor.astimezone(UTC)).build()
+    from askops.datagen.plant import plant  # here, not at the top: plant imports this module
+
+    dataset = _Builder(config, anchor.astimezone(UTC)).build()
+    plant(dataset)
+    return dataset
 
 
 # --- word lists (stable on purpose: a library upgrade must not change the data) ---------
@@ -123,6 +131,17 @@ _ZONES = (
 
 # Per-seat monthly prices in cents, by currency. Usage is priced per unit below.
 _TIERS = ("Starter", "Growth", "Pro", "Enterprise")
+# Look-alike names on purpose (hard case 9), by organisation position; the positions put
+# the second name of each pair in another time zone and currency (see _ZONES).
+_FORCED_NAMES: Mapping[int, str] = {
+    0: "Orchid Labs",  # the name the doc's examples use
+    1: "Maple Freight",
+    6: "Orchid Labs EU",
+    11: "Maple Freight AU",
+}
+# Plan renamed part-way through: invoice lines before the rename show the old name.
+_RENAMED = ("USD", 1, "Team")  # (currency, tier, old name); renamed 150 days into the window
+_LEGACY_PLAN = ("Basic (legacy)", 900)  # retired, but older customers still pay for it
 _TIER_WEIGHTS = (40, 30, 20, 10)
 _TIER_SEATS = ((1, 10), (5, 40), (20, 120), (80, 400))
 _PRICES = {
@@ -181,6 +200,16 @@ class _Plan:
     tier: int
     currency: str
     price: int
+    name: str
+    retired: bool = False
+    old_name: str | None = None
+    renamed_at: datetime | None = None
+
+    def name_on(self, at: datetime) -> str:
+        """The plan name an invoice issued at ``at`` shows."""
+        if self.old_name and self.renamed_at and at < self.renamed_at:
+            return self.old_name
+        return self.name
 
 
 @dataclass
@@ -237,6 +266,8 @@ class _Builder:
         self.window_start = datetime(start_day.year, start_day.month, start_day.day, tzinfo=UTC)
         self.ids = {"line": 0, "attempt": 0, "credit": 0, "refund": 0, "dispute": 0}
         self.tables: dict[str, list[Row]] = {name: [] for name in TABLES}
+        self.facts: dict[str, Any] = {}
+        self.legacy: _Plan | None = None
 
     # helpers
     def _uuid(self) -> uuid.UUID:
@@ -264,13 +295,14 @@ class _Builder:
         self._finish_subscriptions(subs)
         self._finish_organizations(orgs)
         self._fx_rates()
-        return Dataset(self.config, self.anchor, self.tables)
+        return Dataset(self.config, self.anchor, self.tables, self.facts)
 
     def _organizations(self) -> list[_Org]:
         names = [f"{a} {b}" for a in _NAME_FIRST for b in _NAME_SECOND]
         self.rng.shuffle(names)
-        names.remove("Orchid Labs")
-        names.insert(0, "Orchid Labs")  # the name the doc's examples use
+        names = [n for n in names if n not in _FORCED_NAMES.values()]
+        for position in sorted(_FORCED_NAMES):
+            names.insert(position, _FORCED_NAMES[position])
         orgs = []
         for i in range(self.config.organizations):
             zone, currency = _ZONES[i % len(_ZONES)] if i < len(_ZONES) else self.rng.choice(_ZONES)
@@ -290,11 +322,25 @@ class _Builder:
 
     def _plans(self) -> dict[tuple[str, int], _Plan]:
         plans = {}
+        renamed_at = self.window_start + timedelta(days=150)
         for currency, prices in _PRICES.items():
             for tier, price in enumerate(prices):
-                plan = _Plan(self._uuid(), tier, currency, price)
+                plan = _Plan(self._uuid(), tier, currency, price, _TIERS[tier])
+                if (currency, tier) == _RENAMED[:2]:
+                    plan.old_name, plan.renamed_at = _RENAMED[2], renamed_at
+                    self.facts["renamed_plan"] = {
+                        "plan_id": str(plan.id),
+                        "old_name": plan.old_name,
+                        "new_name": plan.name,
+                        "renamed_at": renamed_at.isoformat(),
+                    }
                 plans[(currency, tier)] = plan
-                self.tables["plan"].append((plan.id, _TIERS[tier], price, currency, False))
+        name, price = _LEGACY_PLAN
+        self.legacy = _Plan(self._uuid(), 0, "USD", price, name, retired=True)
+        for plan in [*plans.values(), self.legacy]:
+            self.tables["plan"].append(
+                (plan.id, plan.name, plan.price, plan.currency, plan.retired)
+            )
         return plans
 
     def _subscriptions(self, orgs: list[_Org], plans: dict[tuple[str, int], _Plan]) -> list[_Sub]:
@@ -313,6 +359,11 @@ class _Builder:
             started = self._local(day, rng.randint(8, 19), rng.randint(0, 59), org.zone)
             trial = rng.random() < 0.4
             billing_start = started + timedelta(days=14) if trial else started
+            plan = plans[(org.currency, tier)]
+            older = day < self.window_start.date()
+            legacy_candidate = plan.currency == "USD" and tier == 0 and older
+            if self.legacy and legacy_candidate and rng.random() < 0.3:
+                plan = self.legacy
             canceled = None
             if rng.random() < 0.12:
                 canceled = billing_start + timedelta(days=rng.randint(20, 700))
@@ -322,7 +373,7 @@ class _Builder:
                 _Sub(
                     id=self._uuid(),
                     org=org,
-                    plan=plans[(org.currency, tier)],
+                    plan=plan,
                     interval="year" if rng.random() < 0.12 else "month",
                     seats=rng.randint(lo, hi),
                     started_at=started,
@@ -386,7 +437,7 @@ class _Builder:
         lines = [
             _Line(
                 "subscription",
-                f"{_TIERS[sub.plan.tier]} plan, {label}, {sub.seats} seats",
+                f"{sub.plan.name_on(issued)} plan, {label}, {sub.seats} seats",
                 Decimal(sub.seats),
                 base,
                 issued,
@@ -567,6 +618,12 @@ class _Builder:
             first = sub.org.created_at
             if first is None or sub.started_at < first:
                 sub.org.created_at = sub.started_at
+        if self.legacy is not None:
+            self.facts["retired_plan"] = {
+                "plan_id": str(self.legacy.id),
+                "name": self.legacy.name,
+                "subscriptions": sum(1 for sub in subs if sub.plan is self.legacy),
+            }
 
     def _finish_organizations(self, orgs: list[_Org]) -> None:
         for org in orgs:
