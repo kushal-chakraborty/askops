@@ -1,0 +1,93 @@
+# Business glossary (task F05): what the words in a question mean, with a SQL hint.
+# A term that is not here and has more than one reasonable meaning gets a clarifying
+# question instead of a guess. Where a term has two meanings, the answer must say which.
+
+[[term]]
+term = "billed revenue"
+definition = "Total of invoices issued in a period, void invoices excluded."
+sql_hint = "v_revenue_monthly.billed_cents"
+
+[[term]]
+term = "collected revenue"
+definition = "Money received: invoices paid in a period, by paid date."
+sql_hint = "v_revenue_monthly.collected_cents"
+
+[[term]]
+term = "net revenue"
+definition = "Collected revenue minus succeeded refunds and lost disputes. Also called net collected."
+sql_hint = "v_revenue_monthly.net_collected_cents"
+
+[[term]]
+term = "revenue"
+definition = "Ambiguous: billed, collected or net. Ask which, or report net collected and say so."
+sql_hint = "v_revenue_monthly"
+
+[[term]]
+term = "refunds"
+definition = "Money returned after payment: succeeded refunds, plus lost disputes when the question is about money lost."
+sql_hint = "v_adjustments WHERE adjustment_kind = 'refund' AND adjustment_status = 'succeeded'"
+
+[[term]]
+term = "credit note"
+definition = "A reduction of what an invoice owes; no money moves."
+sql_hint = "v_adjustments WHERE adjustment_kind = 'credit_note'"
+
+[[term]]
+term = "failed payment"
+definition = "Two meanings: a failed attempt (any try that failed, even if a retry later succeeded), or an invoice still unpaid after failed attempts. The answer must say which one it counted."
+sql_hint = "attempts: v_payment_attempts WHERE attempt_status = 'failed'; invoices: v_invoices WHERE invoice_status IN ('open', 'uncollectible') AND attempt_count > 0"
+
+[[term]]
+term = "recovered payment"
+definition = "An invoice paid on a retry after at least one failed attempt."
+sql_hint = "v_payment_attempts WHERE attempt_status = 'succeeded' AND attempt_number > 1"
+
+[[term]]
+term = "payment failure rate"
+definition = "Failed attempts divided by all finished attempts (succeeded plus failed) in the period; pending attempts are left out."
+sql_hint = "v_payment_attempts, count FILTER (WHERE attempt_status = 'failed') / count FILTER (WHERE attempt_status <> 'pending')"
+
+[[term]]
+term = "stuck payment"
+definition = "An attempt still pending more than 6 hours after it started."
+sql_hint = "v_payment_attempts WHERE attempt_status = 'pending' AND created_at < now() - interval '6 hours'"
+
+[[term]]
+term = "overdue"
+definition = "An open or uncollectible invoice whose due date has passed."
+sql_hint = "v_invoices WHERE invoice_status IN ('open', 'uncollectible') AND due_at < now(); per subscription: v_subscription_health.overdue_invoices"
+
+[[term]]
+term = "outstanding"
+definition = "Owed and not yet paid: open invoices, whether or not they are due yet. Uncollectible invoices are written off and not outstanding."
+sql_hint = "v_invoices WHERE invoice_status = 'open'"
+
+[[term]]
+term = "written off"
+definition = "An invoice marked uncollectible after repeated failures."
+sql_hint = "v_invoices WHERE invoice_status = 'uncollectible'"
+
+[[term]]
+term = "active subscription"
+definition = "A subscription with status active or past_due: still running, even if behind on payment. Trialing and canceled are not active."
+sql_hint = "v_subscription_health WHERE subscription_status IN ('active', 'past_due')"
+
+[[term]]
+term = "churned"
+definition = "A subscription canceled in the period."
+sql_hint = "v_subscription_health WHERE canceled_at in the period"
+
+[[term]]
+term = "last month"
+definition = "The previous full calendar month in the organisation's time zone, not in UTC."
+sql_hint = "v_revenue_monthly.month, or (ts AT TIME ZONE timezone) compared with the local month boundaries"
+
+[[term]]
+term = "today, yesterday, last night, this week"
+definition = "Measured in the organisation's time zone. A week starts on Monday."
+sql_hint = "date_trunc('day' or 'week', now() AT TIME ZONE timezone)"
+
+[[term]]
+term = "last 24 hours, last 7 days"
+definition = "A rolling window ending now, not calendar days."
+sql_hint = "ts > now() - interval '24 hours'"
