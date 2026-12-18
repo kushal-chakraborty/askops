@@ -50,6 +50,20 @@ the anchor, so "overdue" and "last 24 hours" mean something whenever the data is
 default size is 40 organisations, 3,000 subscriptions, about 57,000 invoices and 96,000
 payment attempts, loaded with `COPY` in one transaction in about 10 seconds.
 
+The data is messy on purpose, and each run writes `data/facts.json`, which records where every
+planted case is, so tests and evals know the right answer without guessing:
+
+- refunds, credit notes and lost disputes, so billed, collected and net collected differ
+- invoices with several lines, so a careless join counts money twice
+- invoices just before a local midnight at month end, which fall in the other month in UTC
+- payments that fail and are retried, then succeed
+- look-alike organisations ("Orchid Labs" and "Orchid Labs EU") and invoice numbers that repeat
+  across organisations
+- 8 failure messages containing instructions aimed at the model (synthetic attack text for the
+  injection tests)
+- attempts stuck in pending, "paid" invoices with a zero amount, a renamed plan, a retired plan
+  still in use, and failure messages that are nested, missing, very long or stack traces
+
 Database tests create and drop a throwaway database through `ASKOPS_TEST_ADMIN_URL`; without it
 they are skipped locally, and CI fails if they cannot run.
 

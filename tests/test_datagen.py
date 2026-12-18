@@ -36,7 +36,7 @@ def test_same_seed_and_anchor_give_identical_data() -> None:
 
 # Pinned so that CI (Linux) proves it builds exactly what a Windows machine builds.
 # A deliberate change to the generator changes this value; update it in the same commit.
-SMALL_DIGEST = "94fc5c9316d8f15c951da37a6bd7e3cf282f752fc4dcd961d679fc174db56e88"
+SMALL_DIGEST = "d96fff2295702cd69896b21c0e2eb48715f1db4cdb94ae4406edcaf064899e53"
 
 
 def test_small_dataset_matches_the_pinned_digest() -> None:
@@ -114,15 +114,19 @@ def test_invoice_numbers_are_unique_within_an_org_but_repeat_across_orgs() -> No
 
 def test_attempts_are_numbered_and_match_the_invoice_status() -> None:
     ds = full()
+    zero_paid = set(ds.facts["zero_amount_paid_invoices"])
     attempts: dict[object, list[dict[str, Any]]] = defaultdict(list)
     for a in rows(ds, "payment_attempt"):
         attempts[a["invoice_id"]].append(a)
+    failed_without_summary = 0
     for inv in rows(ds, "invoice"):
         tries = attempts[inv["id"]]
         assert [a["attempt_number"] for a in tries] == list(range(1, len(tries) + 1))
         assert len(tries) <= 4
         succeeded = [a for a in tries if a["status"] == "succeeded"]
-        if inv["status"] == "paid":
+        if inv["id"] in zero_paid:  # planted: "paid" with nothing charged
+            assert inv["status"] == "paid" and inv["amount_cents"] == 0 and tries == []
+        elif inv["status"] == "paid":
             assert len(succeeded) == 1
             assert succeeded[0] is tries[-1]
             assert inv["paid_at"] == succeeded[0]["ended_at"]
@@ -132,7 +136,12 @@ def test_attempts_are_numbered_and_match_the_invoice_status() -> None:
         for a in tries:
             assert a["created_at"] >= inv["issued_at"]
             assert (a["status"] == "pending") == (a["ended_at"] is None)
-            assert (a["status"] == "failed") == (a["failure_summary"] is not None)
+            if a["status"] != "failed":
+                assert a["failure_summary"] is None
+            elif a["failure_summary"] is None:
+                failed_without_summary += 1
+    # The only failed attempts without a summary are the planted ones.
+    assert failed_without_summary == ds.facts["messy_failure_messages"]["null"]["count"]
 
 
 def test_mixed_payment_outcomes_are_present() -> None:
