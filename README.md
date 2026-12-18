@@ -64,6 +64,11 @@ planted case is, so tests and evals know the right answer without guessing:
 - attempts stuck in pending, "paid" invoices with a zero amount, a renamed plan, a retired plan
   still in use, and failure messages that are nested, missing, very long or stack traces
 
+The model's queries run as `askops_reader` (`READER_DATABASE_URL`), a member of the
+`askops_readonly` group, which may read only those six views. Its sessions are read-only by
+default and stop any statement after 5 seconds; answers are capped at 200 rows
+(`askops.db.limits`).
+
 Database tests create and drop a throwaway database through `ASKOPS_TEST_ADMIN_URL`; without it
 they are skipped locally, and CI fails if they cannot run.
 
