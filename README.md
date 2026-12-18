@@ -36,6 +36,20 @@ The model only ever queries six views in `ops_data`: `v_invoices`, `v_subscripti
 `v_payment_attempts`, `v_invoice_lines`, `v_adjustments` and `v_revenue_monthly`. Every view
 carries `organization_id`, so each query can be limited to the asker's organisation.
 
+### Synthetic data
+
+```sh
+uv run python -m askops.datagen            # 12 months up to this hour; replaces ops_data
+uv run python -m askops.datagen --small    # 4 organisations, for a quick look
+uv run python -m askops.datagen --dry-run  # generate and print counts only
+```
+
+The generator is seeded (`--seed`, default 42): the same seed and the same `--anchor` time
+give exactly the same rows, and the run prints a digest of them. Dates are placed relative to
+the anchor, so "overdue" and "last 24 hours" mean something whenever the data is loaded. The
+default size is 40 organisations, 3,000 subscriptions, about 57,000 invoices and 96,000
+payment attempts, loaded with `COPY` in one transaction in about 10 seconds.
+
 Database tests create and drop a throwaway database through `ASKOPS_TEST_ADMIN_URL`; without it
 they are skipped locally, and CI fails if they cannot run.
 

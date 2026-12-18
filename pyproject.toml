@@ -8,6 +8,7 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "psycopg[binary]>=3.2",
     "python-dotenv>=1.0",
+    "tzdata>=2024.1",
 ]
 
 [dependency-groups]
@@ -38,6 +39,8 @@ select = ["E", "W", "F", "I", "B", "UP", "SIM", "S", "N"]
 "tests/**" = ["S101"]
 # hand-written seed SQL with full UUIDs; wrapping it would hurt readability
 "tests/test_views_db.py" = ["S101", "E501"]
+# seeded random numbers make synthetic data, not secrets
+"src/askops/datagen/**" = ["S311"]
 
 [tool.mypy]
 python_version = "3.12"
