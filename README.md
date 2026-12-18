@@ -69,6 +69,11 @@ The model's queries run as `askops_reader` (`READER_DATABASE_URL`), a member of 
 default and stop any statement after 5 seconds; answers are capped at 200 rows
 (`askops.db.limits`).
 
+What each view and column means is written down in `src/askops/knowledge/cards.toml`, and
+what business words mean ("failed payment", "net revenue", "last month") in `glossary.toml`.
+A test fails if a card and its view disagree. `uv run python -m askops.knowledge` copies both
+into the database for search.
+
 Database tests create and drop a throwaway database through `ASKOPS_TEST_ADMIN_URL`; without it
 they are skipped locally, and CI fails if they cannot run.
 
