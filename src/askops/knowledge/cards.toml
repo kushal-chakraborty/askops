@@ -38,6 +38,8 @@ description = "Subscriptions with their status and overdue money, measured again
 traps = [
   "overdue_invoices and overdue_amount_cents count open and uncollectible invoices whose due date has passed, at query time.",
   "A canceled subscription can still have overdue invoices.",
+  "One organisation has many subscriptions: to rank organisations, sum per organization_id first.",
+  "overdue_amount_cents is in each organisation's own currency; compare organisations with overdue_amount_usd_cents.",
 ]
 
 [view.columns]
@@ -52,7 +54,9 @@ started_at = "When the subscription started."
 canceled_at = "When it was canceled; NULL if not canceled."
 last_paid_at = "When its most recent paid invoice was paid; NULL if never paid."
 overdue_invoices = "Count of open or uncollectible invoices past their due date, right now."
-overdue_amount_cents = "Sum of those invoices' amounts in cents, in the invoices' currency."
+overdue_amount_cents = "Sum of those invoices' amounts in cents, in the subscription's currency."
+currency = "ISO currency code of overdue_amount_cents."
+overdue_amount_usd_cents = "The same overdue amount converted to US cents at the latest rate; use it to compare across organisations."
 
 [[view]]
 name = "v_payment_attempts"
