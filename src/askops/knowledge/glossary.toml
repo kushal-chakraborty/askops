@@ -95,4 +95,4 @@ sql_hint = "ts > now() - interval '24 hours'"
 [[term]]
 term = "comparing amounts across organisations"
 definition = "Organisations bill in different currencies, so raw cents cannot be compared or added across them. Convert first, or report each currency separately."
-sql_hint = "v_subscription_health.overdue_amount_usd_cents; v_revenue_monthly is per organisation in its reporting currency"
+sql_hint = "v_subscription_health.overdue_amount_usd_cents; elsewhere ops_data.fx_convert(amount_cents, currency, 'USD', day)"

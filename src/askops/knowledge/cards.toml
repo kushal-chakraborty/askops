@@ -133,6 +133,7 @@ traps = [
   "Months are in the organisation's own time zone, and amounts in its reporting currency.",
   "billed, collected and net collected are different numbers; say which one you report.",
   "unconverted_events counts amounts left out for lack of an exchange rate; mention it when above 0.",
+  "Amounts are in each organisation's own currency; to rank or add across organisations, convert with ops_data.fx_convert(amount, reporting_currency, 'USD', month).",
 ]
 
 [view.columns]
