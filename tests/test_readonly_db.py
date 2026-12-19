@@ -52,3 +52,17 @@ def test_slow_queries_are_stopped(reader_url: str) -> None:
         conn.execute("SET statement_timeout = '200ms'")  # same mechanism, faster test
         with pytest.raises(errors.QueryCanceled):
             conn.execute("SELECT pg_sleep(2)")
+
+
+def test_reader_can_convert_currencies(migrated_db: str, reader_url: str) -> None:
+    load(migrated_db, generate(SMALL))
+    with psycopg.connect(reader_url) as conn:
+        # fx_convert reads fx_rate, which the reader may not read directly.
+        row = conn.execute(
+            "SELECT ops_data.fx_convert(10000, 'EUR', 'USD', current_date)"
+        ).fetchone()
+        assert row is not None and row[0] is not None and row[0] > 10000
+        row = conn.execute(
+            "SELECT sum(overdue_amount_usd_cents) FROM ops_data.v_subscription_health"
+        ).fetchone()
+        assert row is not None and row[0] is not None
